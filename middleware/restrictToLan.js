@@ -4,11 +4,8 @@
 // forwarding public vers ce serveur, voir README.md). Ce middleware sert
 // de filet de sécurité si jamais la configuration réseau change un jour.
 //
-// IMPORTANT : ce middleware lit req.socket.remoteAddress, PAS l'en-tête
-// X-Forwarded-For. C'est volontaire : sans reverse proxy devant ce
-// serveur, un client distant pourrait écrire n'importe quoi dans cet
-// en-tête pour usurper une IP interne. Si un reverse proxy est ajouté un
-// jour, voir la note en bas de ce fichier avant de changer cette logique.
+// IMPORTANT : l'en-tête X-Forwarded-For n'est pris en compte que s'il vient
+// d'un proxy déclaré dans TRUST_PROXY (voir la note en bas de ce fichier).
 
 const { isIP } = require('net');
 
@@ -56,7 +53,10 @@ function restrictToLan(req, res, next) {
     return next();
   }
 
-  const clientIp = normalizeIp(req.socket.remoteAddress || '');
+  // req.ip = adresse de la connexion, sauf si elle vient d'un proxy déclaré de
+  // confiance (TRUST_PROXY) : c'est alors l'IP réelle du client transmise par
+  // ce proxy dans X-Forwarded-For. Sans TRUST_PROXY, l'en-tête est ignoré.
+  const clientIp = normalizeIp(req.ip || req.socket.remoteAddress || '');
   const allowed = ALLOWED_RANGES.some((range) => isIpInCidr(clientIp, range));
 
   if (!allowed) {
@@ -70,14 +70,9 @@ function restrictToLan(req, res, next) {
 module.exports = { restrictToLan };
 
 // ---------------------------------------------------------------------
-// Note pour le futur : si un reverse proxy interne est ajouté un jour
-// devant ce serveur (nginx, IIS, HAProxy...), il faudra :
-//   1. Configurer le proxy pour qu'il transmette la vraie IP du client
-//      dans l'en-tête X-Forwarded-For.
-//   2. Activer app.set('trust proxy', ...) dans server.js avec la valeur
-//      adaptée (idéalement le nombre de proxies de confiance, pas `true`).
-//   3. Modifier ce middleware pour lire req.ip (qui tient alors compte de
-//      X-Forwarded-For correctement) au lieu de req.socket.remoteAddress.
-// Tant qu'il n'y a pas de proxy, ne PAS faire ces changements : cela
-// ouvrirait une faille permettant de usurper une IP interne.
+// Reverse proxy : déclarer le proxy dans TRUST_PROXY (voir server.js), et
+// configurer le proxy pour qu'il REMPLACE X-Forwarded-For par l'IP du client
+// (nginx : proxy_set_header X-Forwarded-For $remote_addr). Ne jamais mettre
+// TRUST_PROXY=true : n'importe quel client pourrait se faire passer pour
+// une IP interne.
 // ---------------------------------------------------------------------

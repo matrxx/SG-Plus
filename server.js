@@ -59,12 +59,20 @@ app.use(
 // séparé, il faudra réintroduire le module "cors" — voir l'historique du
 // projet ou la documentation Express à ce sujet.
 
-// IMPORTANT : pas de reverse proxy devant ce serveur pour le moment, donc
-// on NE configure PAS app.set('trust proxy', ...). Activer ce réglage
-// sans proxy réel permettrait à un client distant de falsifier son IP
-// apparente via l'en-tête X-Forwarded-For et de contourner restrictToLan
-// ci-dessous. Si un reverse proxy est ajouté un jour, voir la note dans
-// middleware/restrictToLan.js avant de changer quoi que ce soit ici.
+// Reverse proxy (TRUST_PROXY dans .env, ex. "loopback" pour un nginx sur la
+// même machine) : seules les connexions venant de ces adresses peuvent
+// annoncer la vraie IP du client (X-Forwarded-For) et le protocole
+// (X-Forwarded-Proto). Un client qui se connecte directement ne peut donc
+// pas usurper une IP interne. Absent : aucun proxy cru, comportement d'origine.
+// "true" est refusé : il ferait confiance à n'importe qui.
+const TRUST_PROXY = String(process.env.TRUST_PROXY || '').trim();
+if (TRUST_PROXY) {
+  if (TRUST_PROXY === 'true') {
+    console.error('TRUST_PROXY=true est refusé (usurpation d\'IP possible). Utilisez "loopback" ou l\'IP du proxy.');
+    process.exit(1);
+  }
+  app.set('trust proxy', /^\d+$/.test(TRUST_PROXY) ? Number(TRUST_PROXY) : TRUST_PROXY);
+}
 
 // Filtre par IP : limite l'accès au réseau interne de l'organisation.
 // Couche de défense complémentaire au filtrage réseau (pare-feu, absence
@@ -103,7 +111,9 @@ app.use(express.json());
 // (le cookie est alors marqué "secure", donc jamais transmis en clair),
 // mais n'est plus une condition technique pour que la connexion fonctionne.
 // ---------------------------------------------------------------
-const cookieSecure = process.env.USE_HTTPS === 'true';
+// Derrière un proxy HTTPS (TRUST_PROXY), 'auto' : cookie marqué "secure"
+// quand le proxy indique que le client est en HTTPS (X-Forwarded-Proto).
+const cookieSecure = process.env.USE_HTTPS === 'true' ? true : TRUST_PROXY ? 'auto' : false;
 
 app.use(
   session({
@@ -220,6 +230,9 @@ app.use(
 // Démarrage
 // ---------------------------------------------------------------
 const PORT = process.env.PORT || 3000;
+// HOST=127.0.0.1 : n'écoute que localement (accès uniquement via le reverse
+// proxy). Absent : toutes les interfaces, comme avant.
+const HOST = String(process.env.HOST || '').trim() || undefined;
 const useHttps = process.env.USE_HTTPS === 'true';
 
 // Vérifie la base AVANT d'écouter : sans elle, ni les sessions ni aucune
@@ -283,7 +296,7 @@ async function startServer() {
       process.exit(1);
     }
 
-    https.createServer(httpsOptions, app).listen(PORT, async () => {
+    https.createServer(httpsOptions, app).listen(PORT, HOST, async () => {
       console.log(
         `Serveur HTTPS démarré sur le port ${PORT} (environnement: ${process.env.NODE_ENV || 'development'})`
       );
@@ -295,7 +308,7 @@ async function startServer() {
       await verifySmtpConnection();
     });
   } else {
-    app.listen(PORT, async () => {
+    app.listen(PORT, HOST, async () => {
       console.log(
         `Serveur HTTP (sans chiffrement) démarré sur le port ${PORT} (environnement: ${process.env.NODE_ENV || 'development'})`
       );
