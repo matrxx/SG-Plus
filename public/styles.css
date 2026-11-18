@@ -672,3 +672,7 @@ select.wz-input {
   .view-enter, .view-leave { animation: none; }
   .nav-indicator { transition: none; }
 }
+/* Repère d'environnement (ENV_LABEL, voir server.js) : jamais affiché en prod */
+.env-banner { background: #d9480f; color: #fff; text-align: center; font-weight: 700; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; padding: 6px 16px; }
+.env-badge { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 4px; background: #d9480f; color: #fff; font-family: system-ui, sans-serif; font-size: .6em; font-weight: 700; letter-spacing: .05em; vertical-align: middle; }
+.env-flagged .app-header { border-top-color: #d9480f; }

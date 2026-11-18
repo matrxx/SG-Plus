@@ -173,6 +173,39 @@ app.get('/setup-password', (req, res) => {
 });
 
 // ---------------------------------------------------------------
+// Repère visuel d'environnement (ENV_LABEL dans .env, ex. "DEV") : bandeau en
+// haut de page, badge à côté du nom et préfixe dans l'onglet, pour ne jamais
+// confondre la dev et la prod. Vide ou absent (prod) : script sans effet.
+// ---------------------------------------------------------------
+app.get('/env-banner.js', (req, res) => {
+  const label = String(process.env.ENV_LABEL || '').trim().slice(0, 20);
+  res.type('application/javascript').set('Cache-Control', 'no-cache');
+  res.send(
+    label
+      ? `(${function (label) {
+          document.title = '[' + label + '] ' + document.title;
+          document.documentElement.classList.add('env-flagged');
+          function apply() {
+            var bar = document.createElement('div');
+            bar.className = 'env-banner';
+            bar.setAttribute('role', 'note');
+            bar.textContent = 'Environnement ' + label + ' — ceci n’est pas la production';
+            document.body.insertBefore(bar, document.body.firstChild);
+            document.querySelectorAll('.brand-name, .auth-title').forEach(function (el) {
+              var b = document.createElement('span');
+              b.className = 'env-badge';
+              b.textContent = label;
+              el.appendChild(b);
+            });
+          }
+          if (document.body) apply();
+          else document.addEventListener('DOMContentLoaded', apply);
+        }})(${JSON.stringify(label)});`
+      : ''
+  );
+});
+
+// ---------------------------------------------------------------
 // Fichiers statiques du front-end (public/index.html et ses ressources).
 // ---------------------------------------------------------------
 // no-cache : le navigateur revalide à chaque chargement (ETag), donc une
