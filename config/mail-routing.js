@@ -8,7 +8,10 @@
 //
 //   MAIL_TECHNIQUE    maintenance, ménage, livraison, manutention, véhicule
 //                     (défaut : c2rmf.technique@culture.gouv.fr)
-//   MAIL_RH           demandes de badge (création, modification, perte)
+//   MAIL_RH           Arrivée/Départ (formulaire complet), demandes de badge
+//                     (défaut : c2rmf.rh@culture.gouv.fr)
+//   MAIL_INFORMATIQUE Arrivée/Départ, partie informatique seulement
+//                     (défaut : c2rmf.informatique@culture.gouv.fr)
 //   MAIL_ACCUEIL      perte de badge (en plus de MAIL_RH)
 //   MAIL_EQUIPEMENTS  équipements de bureau
 //   MAIL_QUAI         livraison / enlèvement au quai
@@ -30,7 +33,8 @@ function list(value) {
 function addresses() {
   return {
     technique: list(process.env.MAIL_TECHNIQUE || 'c2rmf.technique@culture.gouv.fr'),
-    rh: list(process.env.MAIL_RH),
+    rh: list(process.env.MAIL_RH || 'c2rmf.rh@culture.gouv.fr'),
+    informatique: list(process.env.MAIL_INFORMATIQUE || 'c2rmf.informatique@culture.gouv.fr'),
     accueil: list(process.env.MAIL_ACCUEIL),
     equipements: list(process.env.MAIL_EQUIPEMENTS),
     quai: list(process.env.MAIL_QUAI),
@@ -44,6 +48,8 @@ function addresses() {
 // les adresses et les données validées (pour router selon un choix).
 const ROUTES = {
   'test/test_mail': (a) => a.test,
+  'arrivee-depart/arrivee': (a) => a.rh,
+  'arrivee-depart/depart': (a) => a.rh,
   'intervention-technique/ascenseur': (a) => a.technique,
   'intervention-technique/intervention': (a) => a.technique,
   'livraison-envoi/livraison': (a) => a.technique,
@@ -73,4 +79,26 @@ function recipientsFor(categoryKey, formKey, data) {
   return [...new Set(to)];
 }
 
-module.exports = { recipientsFor, ROUTES };
+// E-mails découpés : un formulaire listé ici part en plusieurs e-mails.
+// - sans `part` : le formulaire complet (pièces jointes et documents compris) ;
+// - avec `part` : seulement les étapes marquées `mailParts: ['<part>']` dans
+//   forms-data.js, sans document généré ; `label` est ajouté à l'objet.
+const SPLITS = {
+  'arrivee-depart/arrivee': (a) => [
+    { to: a.rh },
+    { to: a.informatique, part: 'informatique', label: 'Partie informatique' },
+  ],
+  'arrivee-depart/depart': (a) => [
+    { to: a.rh },
+    { to: a.informatique, part: 'informatique', label: 'Partie informatique' },
+  ],
+};
+
+// Liste des e-mails à envoyer pour une demande : [{ to, part?, label? }].
+function deliveriesFor(categoryKey, formKey, data) {
+  const split = SPLITS[`${categoryKey}/${formKey}`];
+  if (!split) return [{ to: recipientsFor(categoryKey, formKey, data) }];
+  return split(addresses(), data || {}).map((d) => ({ ...d, to: [...new Set(d.to)] }));
+}
+
+module.exports = { recipientsFor, deliveriesFor, ROUTES, SPLITS };
