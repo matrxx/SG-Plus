@@ -114,6 +114,10 @@ app.use(
       errorLog: (err) => console.error('[session] Erreur du magasin de sessions :', err.message || err.code || 'base injoignable'),
     }),
     secret: process.env.SESSION_SECRET,
+    // Les cookies ne distinguent pas les ports : deux instances sur la même
+    // machine (prod :3000, dev :3001) doivent avoir des noms différents, sinon
+    // se connecter à l'une déconnecte l'autre.
+    name: process.env.SESSION_COOKIE_NAME || 'connect.sid',
     resave: false,
     saveUninitialized: false,
     cookie: {
