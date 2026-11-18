@@ -42,7 +42,7 @@
   --font-display: Georgia, "Times New Roman", serif;
 
   --page-width: 1160px;
-  --footer-h: 58px;
+  --footer-h: 44px;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -59,6 +59,10 @@ body {
   background: var(--bg);
   min-height: 100vh;
 }
+/* Pied de page collé en bas de l'écran : plus d'espace vide sous lui quand la
+   page est courte (le contenu principal prend la hauteur restante). */
+body { display: flex; flex-direction: column; }
+body > main, body > .simple-page { flex: 1 0 auto; }
 h1, h2, h3 { font-weight: 400; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -471,7 +475,7 @@ select.wz-input {
 .detail-body .wz-summary-section { max-width: none; }
 
 /* Pied de page ------------------------------------------------------------- */
-.app-footer { min-height: var(--footer-h); padding: 18px 32px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12.5px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; background: var(--bg); }
+.app-footer { flex-shrink: 0; min-height: var(--footer-h); padding: 12px 32px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12.5px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; background: var(--bg); }
 
 /* Pages secondaires (e-mail, mot de passe) --------------------------------- */
 .simple-page { min-height: calc(100vh - var(--footer-h)); display: flex; flex-direction: column; }

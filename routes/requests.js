@@ -56,7 +56,8 @@ router.post(
     const { categoryKey, formKey } = req.body;
 
     const found = getForm(categoryKey, formKey);
-    if (!found || found.form.externalUrl) {
+    const mailTestOff = categoryKey === 'test' && process.env.MAIL_TEST_FORM !== 'true';
+    if (!found || found.form.externalUrl || mailTestOff) {
       return res.status(400).json({ error: "Ce formulaire n'existe pas." });
     }
     const { form } = found;

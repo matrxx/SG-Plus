@@ -671,15 +671,23 @@ function updateUIForAuthState() {
 
 // Mode test : le serveur indique s'il autorise le bouton « TEST » (ALLOW_TEST_BYPASS).
 // Sans réponse positive, le bouton reste caché.
+// Le formulaire « Test d'envoi de mail » n'apparaît que si MAIL_TEST_FORM=true.
+let mailTestFormEnabled = false;
+
 async function loadAuthConfig() {
   const box = document.getElementById('bypass-box');
-  if (!box) return;
   try {
     const response = await fetch('/api/auth/config');
     const data = await readApiJson(response);
-    box.style.display = response.ok && data.testBypass === true ? 'flex' : 'none';
+    if (box) box.style.display = response.ok && data.testBypass === true ? 'flex' : 'none';
+    mailTestFormEnabled = response.ok && data.mailTestForm === true;
   } catch (err) {
-    box.style.display = 'none';
+    if (box) box.style.display = 'none';
+    mailTestFormEnabled = false;
+  }
+  if (mailTestFormEnabled) {
+    const search = document.getElementById('search-input');
+    renderCategories(search ? search.value : '');
   }
 }
 
@@ -1178,6 +1186,7 @@ function renderCategories(filterText) {
   
   categoryMeta.forEach((meta) => {
     if (meta.staffOnly && !isStaffUser()) return; // catégorie de test : administrateurs seulement
+    if (meta.key === 'test' && !mailTestFormEnabled) return; // masquée sauf MAIL_TEST_FORM=true (dev)
     const cat = categoryForms[meta.key];
     const allFormKeys = Object.keys(cat.forms);
     let matchingKeys = allFormKeys;

@@ -222,7 +222,9 @@ function bypassRole() {
 }
 
 // GET /api/auth/config — ce que la page de connexion a le droit de proposer
-router.get('/config', (req, res) => res.json({ testBypass: isBypassEnabled() }));
+router.get('/config', (req, res) =>
+  res.json({ testBypass: isBypassEnabled(), mailTestForm: process.env.MAIL_TEST_FORM === 'true' })
+);
 
 // POST /api/auth/bypass
 router.post('/bypass', async (req, res) => {
