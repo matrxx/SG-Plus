@@ -101,4 +101,4 @@ function deliveriesFor(categoryKey, formKey, data) {
   return split(addresses(), data || {}).map((d) => ({ ...d, to: [...new Set(d.to)] }));
 }
 
-module.exports = { recipientsFor, deliveriesFor, ROUTES, SPLITS };
+module.exports = { addresses, recipientsFor, deliveriesFor, ROUTES, SPLITS };

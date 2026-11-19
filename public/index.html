@@ -173,7 +173,7 @@
     <div id="cartes-panel" style="display:none;">
       <div class="page-head">
         <h1 class="page-title">Cartes ICOM et ICOMOS</h1>
-        <p class="page-sub" id="cartes-rules">Réservez une carte pour une semaine au plus (3 semaines en cas de départ en vacances ou en déplacement).</p>
+        <p class="page-sub" id="cartes-rules">Réservez une carte pour une semaine au plus. Exceptionnellement, une durée plus longue peut être demandée, sous réserve de validation par les RH. Une seule carte à la fois : ICOM ou ICOMOS, pas les deux en même temps.</p>
       </div>
 
       <div class="cartes-layout">
@@ -190,6 +190,7 @@
             <span><i class="cb-sample is-free"></i>Disponible</span>
             <span><i class="cb-sample is-busy"></i><span id="cartes-legend-busy">Indisponible</span></span>
             <span><i class="cb-sample is-mine"></i>Ma réservation</span>
+            <span><i class="cb-sample is-pending"></i>En attente de validation RH</span>
             <span><i class="cb-sample is-sel"></i>Votre sélection (retrait, restitution)</span>
             <span><i class="cb-sample is-closed"></i>Fermé (week-end, férié)</span>
           </div>
@@ -214,13 +215,10 @@
                 <input type="date" id="cartes-end" class="wz-input" data-onchange="cartesFormChanged()" />
               </div>
             </div>
-            <div class="wz-field" id="cartes-reason-field" style="display:none;">
-              <label class="wz-field-label" for="cartes-reason">Motif de la durée prolongée <span class="req">*</span></label>
-              <select id="cartes-reason" class="wz-input">
-                <option value="">— Choisir —</option>
-                <option value="vacances">Départ en vacances</option>
-                <option value="deplacement">Déplacement</option>
-              </select>
+            <div class="wz-field">
+              <label class="wz-field-label" for="cartes-comment">Commentaire <span class="req" id="cartes-comment-req" style="display:none;">*</span></label>
+              <textarea id="cartes-comment" class="wz-input cartes-comment" rows="3" maxlength="1000" data-oninput="cartesFormChanged()" aria-describedby="cartes-comment-hint"></textarea>
+              <p class="wz-hint" id="cartes-comment-hint">Cas exceptionnel : pour garder la carte plus d'une semaine, choisissez la date de restitution souhaitée et expliquez ici pourquoi. La demande sera soumise à la validation des RH.</p>
             </div>
             <p class="cartes-hint" id="cartes-duration" role="status"></p>
             <button type="button" class="wz-btn-primary" id="cartes-submit" data-onclick="cartesReserve()">Réserver</button>
@@ -230,15 +228,33 @@
           <section class="cartes-card" aria-labelledby="cartes-mine-title">
             <h2 class="cartes-card-title" id="cartes-mine-title">Mes réservations</h2>
             <div id="cartes-mine"></div>
+            <details class="cartes-history" id="cartes-history" style="display:none;">
+              <summary>Historique <span class="cartes-count" id="cartes-history-count"></span></summary>
+              <div id="cartes-history-list"></div>
+            </details>
           </section>
         </aside>
       </div>
 
       <section class="cartes-card cartes-manage" id="cartes-manage" style="display:none;" aria-labelledby="cartes-manage-title">
-        <h2 class="cartes-card-title" id="cartes-manage-title">Gestion RH / SG</h2>
-        <p class="wz-hint">Cette section et le nom des emprunteurs dans le tableau ne sont visibles que des RH, du SG et des superAdmin.</p>
-        <div class="cartes-manage-grid">
+        <div class="cartes-manage-head">
           <div>
+            <h2 class="cartes-card-title" id="cartes-manage-title">Gestion RH / SG</h2>
+            <p class="wz-hint">Cette section et le nom des emprunteurs dans le tableau ne sont visibles que des RH, du SG et des superAdmin.</p>
+          </div>
+          <button type="button" class="btn-secondary" data-onclick="cartesRunReminders()">Envoyer maintenant les rappels dus</button>
+        </div>
+        <div class="doc-status" id="cartes-manage-msg" role="status"></div>
+        <div class="cartes-manage-grid">
+          <div class="cartes-col cartes-col-pending" id="cartes-manage-pending-block">
+            <h3 class="cartes-sub-title">Demandes de prolongation à valider <span class="cartes-count" id="cartes-manage-pending-count"></span></h3>
+            <div id="cartes-manage-pending"></div>
+          </div>
+          <div class="cartes-col">
+            <h3 class="cartes-sub-title">Réservations en cours et à venir <span class="cartes-count" id="cartes-manage-res-count"></span></h3>
+            <div id="cartes-manage-reservations"></div>
+          </div>
+          <div class="cartes-col">
             <h3 class="cartes-sub-title">Cartes</h3>
             <div id="cartes-manage-cards"></div>
             <div class="cartes-add">
@@ -246,12 +262,6 @@
               <input type="text" id="cartes-new-label" class="wz-input" maxlength="60" placeholder="Nom (ex. Carte ICOM 1)" aria-label="Nom de la nouvelle carte" data-onenter="cartesAddCard()" />
               <button type="button" class="admin-save-btn" data-onclick="cartesAddCard()">Ajouter</button>
             </div>
-          </div>
-          <div>
-            <h3 class="cartes-sub-title">Réservations en cours et à venir</h3>
-            <div id="cartes-manage-reservations"></div>
-            <button type="button" class="btn-secondary" data-onclick="cartesRunReminders()">Envoyer maintenant les rappels dus</button>
-            <div class="doc-status" id="cartes-manage-msg" role="status"></div>
           </div>
         </div>
       </section>

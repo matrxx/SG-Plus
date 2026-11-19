@@ -1,7 +1,11 @@
 // Réservation des cartes ICOM / ICOMOS.
 //
-//  Tout compte connecté peut consulter le tableau et réserver.
+//  Tout compte connecté peut consulter le tableau et réserver, une seule carte à
+//  la fois : ICOM ou ICOMOS, jamais les deux sur la même période.
 //  Les rôles RH, SG et superAdmin gèrent les cartes (/manage/...).
+//  Les demandes exceptionnelles de prolongation (statut « pending ») sont
+//  acceptées ou refusées uniquement par les rôles de CARDS_APPROVER_ROLES
+//  (« rh » par défaut ; en DEV : « rh,superAdmin » pour les tests).
 //
 //  ANONYMAT : pour un agent, le tableau (GET /board) ne contient JAMAIS l'identité de
 //  l'emprunteur, ni son identifiant : une réservation d'un autre agent apparaît
@@ -13,7 +17,8 @@ const express = require('express');
 const { pool } = require('../db/pool');
 const { requireAuth } = require('../middleware/requireAuth');
 const { requireRole } = require('../middleware/requireRole');
-const { KINDS, REASONS, rules, validatePeriod, reminderDateFor } = require('../lib/cards');
+const { KINDS, COMMENT_MAX_LENGTH, rules, validatePeriod, reminderDateFor } = require('../lib/cards');
+const { notifyExtensionRequest, notifyExtensionDecision } = require('../lib/cardExtensionMail');
 const { runReminders } = require('../lib/cardReminders');
 const { parseDate, addDays, closedReason, mondayOf, todayParis } = require('../lib/workdays');
 
@@ -23,6 +28,13 @@ router.use(requireAuth);
 const MANAGER_ROLES = ['rh', 'sg', 'superAdmin'];
 const requireManager = requireRole(...MANAGER_ROLES);
 const isManager = (req) => MANAGER_ROLES.includes(req.session.userRole);
+// Validation des demandes exceptionnelles de prolongation : RH uniquement par défaut
+const { APPROVER_ROLES } = require('../lib/cardExtensionMail');
+const requireApprover = requireRole(...APPROVER_ROLES);
+const isApprover = (req) => APPROVER_ROLES.includes(req.session.userRole);
+
+// Statuts qui occupent la carte : réservation en cours, ou demande en attente des RH
+const HOLDING = "('active', 'pending')";
 
 const FAIL = { error: 'Une erreur est survenue, veuillez réessayer.' };
 const D = (col) => `to_char(${col}, 'YYYY-MM-DD')`;
@@ -43,6 +55,9 @@ function present(row) {
     reason: row.reason,
     status: row.status,
     reminderDate: row.reminder_date,
+    comment: row.comment || null,
+    needsApproval: !!row.needs_approval,
+    decisionNote: row.decision_note || null,
   };
 }
 
@@ -77,10 +92,10 @@ router.get('/board', async (req, res) => {
     // user_id sert UNIQUEMENT à calculer « mine » : il n'est jamais renvoyé.
     // Le nom de l'emprunteur n'est lu et renvoyé que pour un gestionnaire (RH, SG, superAdmin).
     const busy = (await pool.query(
-      `SELECT r.id, r.card_id, r.user_id, ${D('r.start_date')} AS start_date, ${D('r.end_date')} AS end_date,
+      `SELECT r.id, r.card_id, r.user_id, r.status, ${D('r.start_date')} AS start_date, ${D('r.end_date')} AS end_date,
               u.first_name, u.last_name, u.email
          FROM card_reservations r JOIN users u ON u.id = r.user_id
-        WHERE r.status = 'active' AND r.start_date <= $2::date AND r.end_date >= $1::date
+        WHERE r.status IN ${HOLDING} AND r.start_date <= $2::date AND r.end_date >= $1::date
         ORDER BY r.start_date`,
       [from, to]
     )).rows;
@@ -90,6 +105,8 @@ router.get('/board', async (req, res) => {
       const mine = b.user_id === req.session.userId;
       const entry = { start: b.start_date, end: b.end_date, mine };
       if (mine) entry.reservationId = b.id;
+      // « en attente » n'est révélé qu'à l'emprunteur et aux gestionnaires (pas d'indice pour les autres)
+      if ((mine || manager) && b.status === 'pending') entry.pending = true;
       if (manager) entry.borrower = { firstName: b.first_name, lastName: b.last_name, email: b.email };
       if (!byCard.has(b.card_id)) byCard.set(b.card_id, []);
       byCard.get(b.card_id).push(entry);
@@ -100,9 +117,10 @@ router.get('/board', async (req, res) => {
       from,
       to,
       days,
-      rules: { maxDays: r.maxDays, maxDaysExtended: r.maxDaysExtended, maxAheadDays: r.maxAheadDays },
+      rules: { maxDays: r.maxDays, maxDaysExceptional: r.maxDaysExceptional, maxAheadDays: r.maxAheadDays, commentMaxLength: COMMENT_MAX_LENGTH },
       kinds: KINDS,
       canManage: manager,
+      canApprove: isApprover(req),
       cards: cards.map((c) => ({ id: c.id, kind: c.kind, label: c.label, active: c.active, busy: byCard.get(c.id) || [] })),
     });
   } catch (err) {
@@ -119,17 +137,18 @@ router.get('/mine', async (req, res) => {
     const today = todayParis();
     const { rows } = await pool.query(
       `SELECT r.id, c.kind, c.label, ${D('r.start_date')} AS start_date, ${D('r.end_date')} AS end_date,
-              r.extended, r.reason, r.status, ${D('r.reminder_date')} AS reminder_date
+              r.extended, r.reason, r.status, ${D('r.reminder_date')} AS reminder_date,
+              r.comment, r.needs_approval, r.decision_note
          FROM card_reservations r JOIN cards c ON c.id = r.card_id
         WHERE r.user_id = $1
-        ORDER BY (r.status = 'active') DESC, r.start_date DESC, r.id DESC
+        ORDER BY (r.status IN ${HOLDING}) DESC, r.start_date DESC, r.id DESC
         LIMIT 30`,
       [req.session.userId]
     );
     return res.json({
       reservations: rows.map((row) => ({
         ...present(row),
-        canCancel: row.status === 'active' && row.start_date > today,
+        canCancel: (row.status === 'active' && row.start_date > today) || row.status === 'pending',
         canReturn: row.status === 'active' && row.start_date <= today,
       })),
     });
@@ -147,12 +166,12 @@ router.post('/reservations', async (req, res) => {
   const kind = String(body.kind || '').toUpperCase();
   const startDate = String(body.startDate || '');
   const endDate = String(body.endDate || '');
-  const reason = body.reason ? String(body.reason) : null;
+  const comment = typeof body.comment === 'string' ? body.comment.replace(/\r\n/g, '\n').trim() : '';
 
   if (!KINDS.includes(kind)) return res.status(400).json({ error: 'Type de carte invalide (ICOM ou ICOMOS).' });
-  if (reason && !REASONS.includes(reason)) return res.status(400).json({ error: 'Motif invalide.' });
+  if (comment.length > COMMENT_MAX_LENGTH) return res.status(400).json({ error: `Le commentaire ne peut pas dépasser ${COMMENT_MAX_LENGTH} caractères.` });
 
-  const check = validatePeriod({ startDate, endDate, reason }, todayParis());
+  const check = validatePeriod({ startDate, endDate, comment }, todayParis());
   if (check.error) return res.status(400).json({ error: check.error });
 
   const client = await pool.connect();
@@ -170,22 +189,35 @@ router.post('/reservations', async (req, res) => {
       return res.status(409).json({ error: `Aucune carte ${kind} n'est disponible à la réservation pour le moment.` });
     }
 
+    // Une seule carte à la fois : ICOM OU ICOMOS, jamais les deux sur des périodes qui se
+    // chevauchent (réservations confirmées ou demandes en attente des RH). Le verrou sur
+    // le compte empêche deux réservations simultanées (une de chaque type) de passer.
+    await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [req.session.userId]);
     const mineOverlap = await client.query(
-      `SELECT 1 FROM card_reservations r JOIN cards c ON c.id = r.card_id
-        WHERE r.user_id = $1 AND c.kind = $2 AND r.status = 'active'
-          AND r.start_date <= $4::date AND r.end_date >= $3::date LIMIT 1`,
-      [req.session.userId, kind, startDate, endDate]
+      `SELECT c.kind, r.status, ${D('r.start_date')} AS start_date, ${D('r.end_date')} AS end_date
+         FROM card_reservations r JOIN cards c ON c.id = r.card_id
+        WHERE r.user_id = $1 AND r.status IN ${HOLDING}
+          AND r.start_date <= $3::date AND r.end_date >= $2::date
+        ORDER BY r.start_date LIMIT 1`,
+      [req.session.userId, startDate, endDate]
     );
     if (mineOverlap.rows.length > 0) {
       await client.query('ROLLBACK');
-      return res.status(409).json({ error: `Vous avez déjà une réservation de carte ${kind} qui chevauche cette période.` });
+      const o = mineOverlap.rows[0];
+      const what = o.status === 'pending' ? `une demande de carte ${o.kind} en attente des RH` : `une réservation de carte ${o.kind}`;
+      const fr = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+      return res.status(409).json({
+        error: o.kind === kind
+          ? `Vous avez déjà ${what} qui chevauche cette période (du ${fr(o.start_date)} au ${fr(o.end_date)}).`
+          : `Vous avez déjà ${what} du ${fr(o.start_date)} au ${fr(o.end_date)} : on ne peut pas emprunter une carte ICOM et une carte ICOMOS en même temps, c'est l'une ou l'autre.`,
+      });
     }
 
     let chosen = null;
     for (const card of cards) {
       const taken = await client.query(
         `SELECT 1 FROM card_reservations
-          WHERE card_id = $1 AND status = 'active' AND start_date <= $3::date AND end_date >= $2::date LIMIT 1`,
+          WHERE card_id = $1 AND status IN ${HOLDING} AND start_date <= $3::date AND end_date >= $2::date LIMIT 1`,
         [card.id, startDate, endDate]
       );
       if (taken.rows.length === 0) { chosen = card; break; }
@@ -195,15 +227,26 @@ router.post('/reservations', async (req, res) => {
       return res.status(409).json({ error: `Aucune carte ${kind} n'est disponible sur cette période.` });
     }
 
+    const status = check.needsApproval ? 'pending' : 'active';
     const inserted = await client.query(
-      `INSERT INTO card_reservations (card_id, user_id, start_date, end_date, extended, reason, reminder_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING id, ${D('start_date')} AS start_date, ${D('end_date')} AS end_date, extended, reason, status, ${D('reminder_date')} AS reminder_date`,
-      [chosen.id, req.session.userId, startDate, endDate, check.extended, check.extended ? reason : null, reminderDateFor(startDate, endDate)]
+      `INSERT INTO card_reservations (card_id, user_id, start_date, end_date, extended, reason, reminder_date, status, comment, needs_approval)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING id, ${D('start_date')} AS start_date, ${D('end_date')} AS end_date, extended, reason, status, ${D('reminder_date')} AS reminder_date,
+                 comment, needs_approval, decision_note`,
+      [chosen.id, req.session.userId, startDate, endDate, check.extended, null, reminderDateFor(startDate, endDate), status, comment || null, check.needsApproval]
     );
     await client.query('COMMIT');
 
-    return res.status(201).json({ reservation: present({ ...inserted.rows[0], kind, label: chosen.label }) });
+    const reservation = present({ ...inserted.rows[0], kind, label: chosen.label });
+    if (check.needsApproval) {
+      const u = (await pool.query('SELECT first_name, last_name, email FROM users WHERE id = $1', [req.session.userId])).rows[0] || {};
+      // Sans attendre l'envoi : la demande est enregistrée quoi qu'il arrive
+      notifyExtensionRequest({
+        reservationId: reservation.id, kind, label: chosen.label, startDate, endDate, days: check.days, comment,
+        borrower: { firstName: u.first_name, lastName: u.last_name, email: u.email || req.session.userEmail },
+      }).catch((err) => console.error('[cartes/extension] E-mail RH impossible :', err.message));
+    }
+    return res.status(201).json({ reservation });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('[cartes/reserve] Erreur :', err);
@@ -227,7 +270,7 @@ async function loadClosable(req, res) {
     res.status(404).json({ error: 'Réservation introuvable.' });
     return null;
   }
-  if (row.status !== 'active') {
+  if (row.status !== 'active' && row.status !== 'pending') {
     res.status(409).json({ error: 'Cette réservation est déjà clôturée.' });
     return null;
   }
@@ -239,7 +282,7 @@ router.post('/reservations/:id/cancel', async (req, res) => {
   try {
     const row = await loadClosable(req, res);
     if (!row) return;
-    if (row.start_date <= todayParis() && !isManager(req)) {
+    if (row.status === 'active' && row.start_date <= todayParis() && !isManager(req)) {
       return res.status(409).json({ error: 'La période a commencé : utilisez « Restituer la carte ».' });
     }
     await pool.query(`UPDATE card_reservations SET status = 'cancelled' WHERE id = $1`, [row.id]);
@@ -257,6 +300,9 @@ router.post('/reservations/:id/return', async (req, res) => {
     const row = await loadClosable(req, res);
     if (!row) return;
     const today = todayParis();
+    if (row.status === 'pending') {
+      return res.status(409).json({ error: 'Cette demande attend encore la validation des RH : annulez-la si besoin.' });
+    }
     if (row.start_date > today) {
       return res.status(409).json({ error: "La carte n'a pas encore été retirée : annulez la réservation." });
     }
@@ -287,18 +333,21 @@ router.get('/manage', requireManager, async (req, res) => {
     const reservations = (await pool.query(
       `SELECT r.id, c.id AS card_id, c.kind, c.label, ${D('r.start_date')} AS start_date, ${D('r.end_date')} AS end_date,
               r.extended, r.reason, r.status, ${D('r.reminder_date')} AS reminder_date, r.reminder_sent_at, r.reminder_status,
+              r.comment, r.needs_approval, r.decision_note, r.created_at,
               u.first_name, u.last_name, u.email
          FROM card_reservations r
          JOIN cards c ON c.id = r.card_id
          JOIN users u ON u.id = r.user_id
-        WHERE r.status = 'active'
+        WHERE r.status IN ${HOLDING}
         ORDER BY r.start_date, r.id`
     )).rows;
     return res.json({
+      canApprove: isApprover(req),
       cards: cards.map((c) => ({ id: c.id, kind: c.kind, label: c.label, active: c.active, reservationCount: c.reservation_count })),
       reservations: reservations.map((r) => ({
         ...present(r),
         cardId: r.card_id,
+        requestedAt: r.created_at,
         reminderSentAt: r.reminder_sent_at,
         reminderStatus: r.reminder_status,
         borrower: { firstName: r.first_name, lastName: r.last_name, email: r.email },
@@ -375,6 +424,47 @@ router.delete('/manage/cards/:id', requireManager, async (req, res) => {
     return res.status(500).json(FAIL);
   }
 });
+
+// ---------------------------------------------------------------
+// POST /api/cards/manage/reservations/:id/approve | /refuse { note? }
+// Décision des RH sur une demande exceptionnelle de prolongation
+// ---------------------------------------------------------------
+async function decide(req, res, approved) {
+  const id = parseId(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Réservation invalide.' });
+  const note = typeof (req.body && req.body.note) === 'string' ? req.body.note.replace(/\r\n/g, '\n').trim() : '';
+  if (note.length > COMMENT_MAX_LENGTH) return res.status(400).json({ error: `Le commentaire ne peut pas dépasser ${COMMENT_MAX_LENGTH} caractères.` });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE card_reservations
+          SET status = $2, decided_by = $3, decided_at = NOW(), decision_note = $4
+        WHERE id = $1 AND status = 'pending'
+        RETURNING id, ${D('start_date')} AS start_date, ${D('end_date')} AS end_date, card_id, user_id`,
+      [id, approved ? 'active' : 'refused', req.session.userId, note || null]
+    );
+    if (rows.length === 0) return res.status(409).json({ error: 'Cette demande a déjà été traitée ou n\'existe plus.' });
+    const r = rows[0];
+    const info = (await pool.query(
+      `SELECT c.kind, c.label, u.first_name, u.last_name, u.email
+         FROM cards c, users u WHERE c.id = $1 AND u.id = $2`,
+      [r.card_id, r.user_id]
+    )).rows[0] || {};
+    console.log(`[cartes] ${req.session.userEmail} a ${approved ? 'accepté' : 'refusé'} la demande de prolongation ${r.id}.`);
+    const mail = await notifyExtensionDecision({
+      reservationId: r.id, approved, kind: info.kind, label: info.label, startDate: r.start_date, endDate: r.end_date, note,
+      borrower: { firstName: info.first_name, lastName: info.last_name, email: info.email },
+    }).catch((err) => ({ ok: false, status: 'failed', error: err.message }));
+    return res.json({
+      message: approved ? 'Demande acceptée : la réservation est confirmée.' : 'Demande refusée : la carte est libérée.',
+      mailStatus: mail.status,
+    });
+  } catch (err) {
+    console.error('[cartes/decide] Erreur :', err);
+    return res.status(500).json(FAIL);
+  }
+}
+router.post('/manage/reservations/:id/approve', requireApprover, (req, res) => decide(req, res, true));
+router.post('/manage/reservations/:id/refuse', requireApprover, (req, res) => decide(req, res, false));
 
 // POST /api/cards/manage/reminders/run — lance l'envoi des rappels dus maintenant
 router.post('/manage/reminders/run', requireManager, async (req, res) => {

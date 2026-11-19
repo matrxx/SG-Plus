@@ -596,6 +596,12 @@ select.wz-input {
 .cartes-board .cb-cell.is-past { background: var(--surface-2); }
 .cartes-board .cb-cell.is-busy { background: var(--ink-3); border-right-color: rgba(255, 255, 255, .35); }
 .cartes-board .cb-cell.is-mine { background: var(--accent); border-right-color: rgba(255, 255, 255, .35); }
+.cartes-board .cb-cell.is-pending { background: repeating-linear-gradient(135deg, var(--warn-bg) 0 5px, #F2D9A6 5px 10px); border-right-color: rgba(255, 255, 255, .35); }
+.cartes-board .cb-cell.is-pending .cb-name { color: var(--warn); }
+.cb-sample.is-pending { background: repeating-linear-gradient(135deg, var(--warn-bg) 0 4px, #F2D9A6 4px 8px); border-color: var(--warn); }
+.cartes-comment { min-height: 72px; resize: vertical; font-family: inherit; }
+.cartes-res-comment { margin-top: 6px; padding: 6px 10px; background: var(--neutral-bg); border-radius: var(--radius); font-size: 13px; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.cartes-res-comment span { font-weight: 600; }
 .cartes-board .cb-cell.is-closed { background: repeating-linear-gradient(135deg, var(--neutral-bg) 0 4px, var(--surface) 4px 8px); }
 /* sélection en cours : retrait (R), restitution (D) et jours entre les deux */
 .cartes-board .cb-cell.is-sel-range { background: var(--accent-tint); box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
@@ -637,7 +643,7 @@ select.wz-input {
 
 /* --- Cartes : seul le tableau s'étend sur toute la largeur (l'en-tête et la page restent fixes) --- */
 .cartes-layout { grid-template-columns: minmax(0, 1fr); }
-.cartes-side { grid-template-columns: minmax(340px, 460px) minmax(320px, 1fr); align-items: start; }
+.cartes-side { align-items: start; }
 .cartes-board { table-layout: fixed; }
 .cartes-board .cb-corner, .cartes-board .cb-card { width: 190px; min-width: 190px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
 .cartes-board .cb-day, .cartes-board .cb-cell { min-width: 0; }
@@ -650,11 +656,77 @@ select.wz-input {
 .cartes-board .cb-span { padding: 0 8px; vertical-align: middle; text-align: left; color: #fff; font-size: 12.5px; font-weight: 600; }
 .cartes-board .cb-span .cb-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.cartes-board-card {
-  position: relative; left: 50%; transform: translateX(-50%);
-  width: calc(100vw - var(--sbw, 0px) - 64px); max-width: 2400px;
+/* --- Cartes : tout l'onglet utilise la largeur de l'écran (pas seulement le tableau) --- */
+#cartes-panel {
+  --cartes-w: min(1760px, calc(100vw - var(--sbw, 0px) - 64px));
+  width: var(--cartes-w); margin-left: calc((100% - var(--cartes-w)) / 2);
 }
-@media (max-width: 1160px) { .cartes-board-card { left: 0; transform: none; width: auto; } }
+@media (max-width: 1160px) { #cartes-panel { width: auto; margin-left: 0; } }
+
+.cartes-layout { gap: 24px; }
+.cartes-card { padding: 24px 26px; }
+.cartes-card-title { font-size: 21px; margin-bottom: 18px; }
+.cartes-sub-title { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 400; font-size: 17px; color: var(--ink); margin-bottom: 12px; }
+.cartes-count:not(:empty) { font-family: var(--font-body); font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.cartes-count:not(:empty)::before { content: '('; }
+.cartes-count:not(:empty)::after { content: ')'; }
+
+/* Réserver | Mes réservations */
+.cartes-side { grid-template-columns: minmax(360px, 1fr) minmax(0, 1.6fr); gap: 24px; }
+.cartes-side .wz-field { margin-bottom: 18px; }
+.cartes-dates { gap: 16px; }
+.cartes-comment { min-height: 96px; }
+#cartes-submit { min-width: 180px; }
+
+/* Réservations : même présentation que les listes de l'administration */
+.cartes-res-list { display: grid; gap: 10px; align-items: start; }
+#cartes-mine .cartes-res-list, #cartes-history-list .cartes-res-list { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.cartes-res { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); align-items: flex-start; }
+.cartes-res:last-child { border-bottom: 1px solid var(--line); }
+.cartes-res.is-closed { opacity: 1; background: var(--surface-2); }
+.cartes-res.is-closed .cartes-res-title { color: var(--ink-2); }
+.cartes-res-main { min-width: 0; flex: 1; }
+.cartes-res-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.cartes-res-meta { margin-top: 3px; font-size: 13px; color: var(--ink-3); line-height: 1.45; }
+.cartes-res-comment { margin-top: 8px; padding: 0; background: none; border: 0; border-radius: 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.cartes-res-comment-label { font-weight: 600; color: var(--ink); }
+.cartes-res-actions { flex-direction: row; align-items: center; gap: 8px; }
+
+.cartes-history { margin-top: 16px; }
+.cartes-history summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); padding: 6px 0; }
+.cartes-history summary:hover { text-decoration: underline; }
+.cartes-history[open] summary { margin-bottom: 10px; }
+
+/* Gestion RH / SG : trois colonnes (demandes à valider | réservations | cartes) */
+.cartes-manage { margin-top: 24px; }
+.cartes-manage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.cartes-manage-head .cartes-card-title { margin-bottom: 6px; }
+.cartes-manage .wz-hint { margin-bottom: 0; }
+#cartes-manage-msg:not(:empty) { margin-top: 14px; }
+.cartes-manage-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(300px, .9fr); gap: 28px; margin-top: 22px; }
+.cartes-col { min-width: 0; }
+.cartes-mcard-list { display: grid; gap: 8px; }
+.cartes-mcard { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.cartes-mcard-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-weight: 600; min-width: 0; }
+.cartes-kind-tag { font-size: 11px; font-weight: 700; letter-spacing: .03em; color: var(--accent-strong); }
+.cartes-add { grid-template-columns: 110px minmax(0, 1fr) auto; margin-top: 14px; }
+
+@media (max-width: 1400px) {
+  .cartes-manage-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cartes-manage-grid > .cartes-col:last-child { grid-column: 1 / -1; }
+  .cartes-manage-grid > .cartes-col:last-child .cartes-mcard-list { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+}
+@media (max-width: 980px) {
+  .cartes-side, .cartes-manage-grid { grid-template-columns: 1fr; }
+  #cartes-mine .cartes-res-list, #cartes-history-list .cartes-res-list { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .cartes-card { padding: 18px 16px; }
+  .cartes-res { flex-direction: column; }
+  .cartes-res-actions { flex-direction: row; align-items: stretch; width: 100%; }
+  .cartes-res-actions button { flex: 1; }
+  .cartes-dates { grid-template-columns: 1fr; }
+}
 
 /* ============================================================================
    Transitions entre pages
