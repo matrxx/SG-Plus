@@ -152,6 +152,11 @@ app.use('/api/cards', cardsRoutes);
 // Endpoint de vérification de bon fonctionnement (utile pour le monitoring)
 // "build" = date de dernière modification du front servi : permet de vérifier
 // d'un coup d'œil quelle version tourne réellement (affichée en bas de page).
+// Affichage en bas de page seulement hors prod : SHOW_BUILD_INFO=true/false, et par
+// défaut seulement si un repère d'environnement est défini (ENV_LABEL, ex. DEV).
+const SHOW_BUILD_INFO = process.env.SHOW_BUILD_INFO
+  ? process.env.SHOW_BUILD_INFO === 'true'
+  : !!String(process.env.ENV_LABEL || '').trim();
 app.get('/api/health', (req, res) => {
   let build = null;
   try {
@@ -162,7 +167,7 @@ app.get('/api/health', (req, res) => {
   } catch (err) {
     // fichier manquant : on ne bloque pas le health check
   }
-  res.json({ status: 'ok', version: require('./package.json').version, build });
+  res.json({ status: 'ok', version: require('./package.json').version, build, showBuild: SHOW_BUILD_INFO });
 });
 
 // ---------------------------------------------------------------

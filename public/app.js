@@ -1972,12 +1972,13 @@ function showLoginViewReal(name) {
 // Initialisation
 // -----------------------------------------------------------------------------
 
-// Affiche la version/le build du serveur en bas à droite (diagnostic)
+// Affiche la version/le build du serveur en bas à droite (diagnostic, hors prod : voir SHOW_BUILD_INFO)
 async function showBuildInfo() {
   const el = document.getElementById('build-info');
   if (!el) return;
   try {
     const info = await (await fetch('/api/health')).json();
+    if (!info.showBuild) { el.textContent = ''; return; } // masqué en prod
     el.textContent = 'v' + info.version + ' · build ' + String(info.build || '?').replace('T', ' ').slice(0, 16);
   } catch (err) {
     el.textContent = 'serveur API injoignable (page non servie par Node ?)';
