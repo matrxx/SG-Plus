@@ -192,7 +192,8 @@ router.put(
 
     try {
       const result = await pool.query(
-        `UPDATE requests SET data = $1, updated_at = now() WHERE id = $2 AND user_id = $3 RETURNING *`,
+        // Brouillon uniquement : une demande envoyée ne peut plus être réécrite par son auteur
+        `UPDATE requests SET data = $1, updated_at = now() WHERE id = $2 AND user_id = $3 AND status = 'brouillon' RETURNING *`,
         [data, req.params.id, req.session.userId]
       );
 

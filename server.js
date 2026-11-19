@@ -232,6 +232,25 @@ app.use(
 );
 
 // ---------------------------------------------------------------
+// Gestion des erreurs : jamais de trace technique (chemins du serveur, pile
+// d'appels) renvoyée au navigateur, quel que soit NODE_ENV. Ex. : un corps
+// JSON mal formé donne un simple 400 au lieu d'une page d'erreur détaillée.
+// ---------------------------------------------------------------
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const status = Number.isInteger(err.status || err.statusCode) && (err.status || err.statusCode) >= 400
+    ? (err.status || err.statusCode)
+    : 500;
+  if (status >= 500) console.error(`[erreur] ${req.method} ${req.path} :`, err);
+  else console.warn(`[erreur] ${req.method} ${req.path} : ${status} ${err.type || err.message}`);
+  if (res.headersSent) return;
+  const message = status === 413 ? 'Requête trop volumineuse.'
+    : status < 500 ? 'Requête invalide.'
+    : 'Une erreur est survenue, veuillez réessayer.';
+  res.status(status).json({ error: message });
+});
+
+// ---------------------------------------------------------------
 // Démarrage
 // ---------------------------------------------------------------
 const PORT = process.env.PORT || 3000;

@@ -22,6 +22,21 @@ const { sendVerificationEmail, sendPasswordResetEmail } = require('../utils/mail
 
 const router = express.Router();
 
+// Hachage factice : vérifié quand le compte n'existe pas, pour que le temps de
+// réponse ne révèle pas si une adresse a un compte (anti-énumération).
+const DUMMY_HASH = argon2.hash('compte-inexistant-' + Math.random(), { type: argon2.argon2id });
+
+// Ferme toutes les sessions d'un compte (après un changement de mot de passe)
+async function endSessionsOf(db, userId) {
+  await db.query(`DELETE FROM "session" WHERE (sess->>'userId') = $1`, [String(userId)]);
+}
+
+// Nouvelle session à la connexion : empêche la fixation de session (un
+// identifiant de session connu d'un tiers avant la connexion devient inutile).
+function regenerateSession(req) {
+  return new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
+}
+
 function isExchangeConfigured() {
   return (process.env.AUTH_MODE || '').toLowerCase() === 'exchange' && Boolean(process.env.EXCHANGE_AUTH_URL);
 }
@@ -393,6 +408,7 @@ router.post(
           // La réponse reste générique pour le navigateur ; la cause réelle est
           // consignée côté serveur pour le diagnostic (npm run doctor).
           console.warn(`[auth/login] Échec : aucun compte pour ${email} dans cette base de données.`);
+          await argon2.verify(await DUMMY_HASH, password).catch(() => false);
           return res.status(401).json(GENERIC_LOGIN_ERROR);
         }
 
@@ -417,6 +433,7 @@ router.post(
         // Exchange) : même réponse qu'un mauvais mot de passe.
         if (!localUser.password_hash) {
           console.warn(`[auth/login] Échec : le compte ${email} n'a pas de mot de passe défini.`);
+          await argon2.verify(await DUMMY_HASH, password).catch(() => false);
           return res.status(401).json(GENERIC_LOGIN_ERROR);
         }
 
@@ -435,6 +452,7 @@ router.post(
         };
       }
 
+      await regenerateSession(req);
       req.session.userId = user.id;
       req.session.userEmail = user.email;
       req.session.userRole = user.role || 'agent';
@@ -466,7 +484,7 @@ router.post('/logout', (req, res) => {
       console.error('[auth/logout] Erreur :', err);
       return res.status(500).json({ error: 'Une erreur est survenue.' });
     }
-    res.clearCookie('connect.sid');
+    res.clearCookie(process.env.SESSION_COOKIE_NAME || 'connect.sid');
     return res.json({ message: 'Déconnexion réussie.' });
   });
 });
@@ -565,7 +583,10 @@ router.post(
         passwordHash,
         reset.user_id,
       ]);
-      await client.query('UPDATE password_resets SET used_at = now() WHERE id = $1', [reset.id]);
+      // Ce lien et tous les autres liens de réinitialisation encore valides du compte
+      await client.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [reset.user_id]);
+      // Les sessions ouvertes avec l'ancien mot de passe sont fermées
+      await endSessionsOf(client, reset.user_id);
 
       await client.query('COMMIT');
       return res.json({ message: 'Votre mot de passe a été modifié avec succès.' });
@@ -630,7 +651,8 @@ router.post(
         passwordHash,
         setupToken.user_id,
       ]);
-      await client.query('UPDATE password_setup_tokens SET used_at = now() WHERE id = $1', [setupToken.id]);
+      await client.query('UPDATE password_setup_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [setupToken.user_id]);
+      await endSessionsOf(client, setupToken.user_id);
 
       await client.query('COMMIT');
       return res.json({ message: 'Votre mot de passe a été défini avec succès.' });
