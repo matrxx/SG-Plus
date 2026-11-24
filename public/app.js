@@ -85,6 +85,8 @@ const svgIcons = {
   building: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg>',
   userCheck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><path d="M16 11l2 2 3-3"/></svg>',
   chevronDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+  externalLink: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/><path d="M11 13l9-9"/><path d="M15 4h5v5"/></svg>',
+  deviceDesktop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M7 20h10"/><path d="M9 16v4"/><path d="M15 16v4"/></svg>',
   chevronRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8z"/></svg>',
   infoCircle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v5"/></svg>'
@@ -106,6 +108,8 @@ const categoryMeta = [
   { key: 'equipements-bureau', icon: 'desk', bg: '#5DCAA5', fg: '#04342C' },
   { key: 'vehicule', icon: 'car', bg: '#AFA9EC', fg: '#26215C' },
   { key: 'evenementiel', icon: 'confetti', bg: '#ED93B1', fg: '#4B1528' },
+  // Case-lien : pas de formulaire ni de liste déroulante, ouvre le service externe.
+  { key: 'demande-informatique', icon: 'deviceDesktop', title: 'Demande Informatique', subtitle: 'ADN', externalUrl: 'https://adn-culture.m42cloud.com/' },
   { key: 'test', icon: 'send', bg: '#D3D1C7', fg: '#2C2C2A', staffOnly: true },
  //  { key: 'oeuvres-art', icon: 'palette', bg: '#97C459', fg: '#173404' }
 ];
@@ -1187,6 +1191,23 @@ function renderCategories(filterText) {
   categoryMeta.forEach((meta) => {
     if (meta.staffOnly && !isStaffUser()) return; // catégorie de test : administrateurs seulement
     if (meta.key === 'test' && !mailTestFormEnabled) return; // masquée sauf MAIL_TEST_FORM=true (dev)
+    if (meta.externalUrl) {
+      if (q && !meta.title.toLowerCase().includes(q)) return;
+      visibleCount++;
+      html += `<div class="cat-card cat-card-link" id="cat-${meta.key}">
+      <a class="cat-header" href="${escapeHtml(meta.externalUrl)}" target="_blank" rel="noopener noreferrer">
+        <div class="cat-header-left">
+          <div class="cat-icon">${icon(meta.icon)}</div>
+          <div class="cat-info">
+            <div class="cat-name">${escapeHtml(meta.title)}</div>
+            <div class="cat-count">${escapeHtml(meta.subtitle || 'Lien externe')}</div>
+          </div>
+        </div>
+        <span class="svg-icon chevron">${icon('externalLink')}</span>
+      </a>
+    </div>`;
+      return;
+    }
     const cat = categoryForms[meta.key];
     const allFormKeys = Object.keys(cat.forms);
     let matchingKeys = allFormKeys;
