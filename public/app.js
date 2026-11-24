@@ -86,6 +86,7 @@ const svgIcons = {
   userCheck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><path d="M16 11l2 2 3-3"/></svg>',
   chevronDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
   externalLink: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/><path d="M11 13l9-9"/><path d="M15 4h5v5"/></svg>',
+  laptop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="10" rx="1"/><path d="M3 19h18"/><path d="M5 15l-2 4"/><path d="M19 15l2 4"/></svg>',
   deviceDesktop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M7 20h10"/><path d="M9 16v4"/><path d="M15 16v4"/></svg>',
   chevronRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8z"/></svg>',
@@ -108,6 +109,7 @@ const categoryMeta = [
   { key: 'equipements-bureau', icon: 'desk', bg: '#5DCAA5', fg: '#04342C' },
   { key: 'vehicule', icon: 'car', bg: '#AFA9EC', fg: '#26215C' },
   { key: 'evenementiel', icon: 'confetti', bg: '#ED93B1', fg: '#4B1528' },
+  { key: 'materiel-pret', icon: 'laptop', bg: '#97C459', fg: '#173404' },
   // Case-lien : pas de formulaire ni de liste déroulante, ouvre le service externe.
   { key: 'demande-informatique', icon: 'deviceDesktop', title: 'Demande Informatique', subtitle: 'ADN', externalUrl: 'https://adn-culture.m42cloud.com/' },
   { key: 'test', icon: 'send', bg: '#D3D1C7', fg: '#2C2C2A', staffOnly: true },

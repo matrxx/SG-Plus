@@ -359,7 +359,7 @@ Le routage est dans `config/mail-routing.js`. Les adresses se règlent dans le `
 |---|---|---|
 | `MAIL_TECHNIQUE` | `c2rmf.technique@culture.gouv.fr` | Ascenseur, intervention technique, ménage, livraison, manutention, réservation de véhicule (et accès véhicule si `MAIL_ACCES` est vide) |
 | `MAIL_RH` | `c2rmf.rh@culture.gouv.fr` | Arrivée / départ (formulaire complet), badge, demandes exceptionnelles de cartes ICOM |
-| `MAIL_INFORMATIQUE` | `c2rmf.informatique@culture.gouv.fr` | Arrivée / départ, partie informatique seulement |
+| `MAIL_INFORMATIQUE` | `c2rmf.informatique@culture.gouv.fr` | Arrivée / départ, partie informatique seulement ; prêt de PC portable pour salle de réunion |
 | `MAIL_ACCUEIL` | vide | Perte de badge (en plus de `MAIL_RH`) |
 | `MAIL_EQUIPEMENTS` | vide → `MAIL_DEFAUT` | Mobilier, équipements de bureau |
 | `MAIL_QUAI` | vide → `MAIL_DEFAUT` | Livraison / enlèvement au quai |

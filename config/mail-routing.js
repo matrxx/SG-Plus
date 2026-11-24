@@ -10,7 +10,8 @@
 //                     (défaut : c2rmf.technique@culture.gouv.fr)
 //   MAIL_RH           Arrivée/Départ (formulaire complet), demandes de badge
 //                     (défaut : c2rmf.rh@culture.gouv.fr)
-//   MAIL_INFORMATIQUE Arrivée/Départ, partie informatique seulement
+//   MAIL_INFORMATIQUE Arrivée/Départ, partie informatique seulement ;
+//                     prêt de PC portable pour salle de réunion
 //                     (défaut : c2rmf.informatique@culture.gouv.fr)
 //   MAIL_ACCUEIL      perte de badge (en plus de MAIL_RH)
 //   MAIL_EQUIPEMENTS  équipements de bureau
@@ -58,6 +59,7 @@ const ROUTES = {
   'menage/menage_general': (a) => a.technique,
   'menage/menage_non_fait': (a) => a.technique,
   'vehicule/reservation': (a) => a.technique,
+  'materiel-pret/pc_portable_reunion': (a) => a.informatique,
   'vehicule/acces_vehicule': (a) => (a.acces.length ? a.acces : a.technique),
   'equipements-bureau/mobilier_standard': (a) => (a.equipements.length ? a.equipements : a.defaut),
   'equipements-bureau/equip_specifiques': (a) => (a.equipements.length ? a.equipements : a.defaut),
