@@ -224,7 +224,7 @@ return {
     title: 'Matériel de prêt',
     forms: {
       pc_portable_reunion: { title: "PC Portable pour salle de réunion", ref: "PCR", icon: 'laptop', steps: [
-        { label: "Votre demande", title: "PC Portable pour salle de réunion", desc: "Renseignez votre identité et la date du prêt", type: 'fields', fields: [{label:"Nom", req:true},{label:"Prénom", req:true},{label:"Date", req:true, type:'date'}] },
+        { label: "Votre demande", title: "PC Portable pour salle de réunion", desc: "Renseignez votre identité et la date du prêt", type: 'fields', fields: [{label:"Nom", req:true},{label:"Prénom", req:true},{label:"Date souhaitée de l'emprunt", req:true, type:'date'}] },
         { label: "Validation", title: "Validation", desc: "Vérifiez le récapitulatif avant envoi", type: 'summary' }
       ]}
     }
