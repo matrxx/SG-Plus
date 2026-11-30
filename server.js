@@ -148,6 +148,8 @@ app.use('/api', documentsRoutes);
 app.use('/api/requests', requestsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/cards', cardsRoutes);
+// Boutons des e-mails de demande (prise en charge / traitée), sans compte
+app.use('/demande', require('./routes/requestAction'));
 
 // Endpoint de vérification de bon fonctionnement (utile pour le monitoring)
 // "build" = date de dernière modification du front servi : permet de vérifier

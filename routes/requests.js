@@ -8,6 +8,7 @@ const { pool } = require('../db/pool');
 const { requireAuth } = require('../middleware/requireAuth');
 const { getForm, validateSubmission } = require('../lib/forms');
 const { notifyRequest } = require('../lib/requestMail');
+const { eventsFor } = require('../lib/requestActions');
 const { extensionOf } = require('../utils/uploads');
 
 const router = express.Router();
@@ -18,8 +19,11 @@ const router = express.Router();
 router.get('/', requireAuth, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, reference, category_key, form_key, title, status, data, created_at, updated_at
-       FROM requests WHERE user_id = $1 ORDER BY created_at DESC`,
+      `SELECT r.id, r.reference, r.category_key, r.form_key, r.title, r.status, r.data, r.created_at, r.updated_at,
+              r.taken_at, r.treated_at,
+              (SELECT COALESCE(array_agg(e.part ORDER BY e.created_at), '{}') FROM request_events e
+                WHERE e.request_id = r.id AND e.action = 'part_done') AS parts_done
+       FROM requests r WHERE r.user_id = $1 ORDER BY created_at DESC`,
       [req.session.userId]
     );
 
@@ -166,7 +170,10 @@ router.get('/:id', requireAuth, async (req, res) => {
     );
 
     if (result.rows.length === 0) return res.status(404).json({ error: 'Demande non trouvée.' });
-    return res.json({ request: result.rows[0] });
+    const request = result.rows[0];
+    // Suivi visible par le demandeur (sans les jetons d'action)
+    request.events = (await eventsFor(request.id))[request.id] || [];
+    return res.json({ request });
   } catch (err) {
     console.error('[requests/details] Erreur :', err);
     return res.status(500).json({ error: 'Une erreur est survenue, veuillez réessayer.' });

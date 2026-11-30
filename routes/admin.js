@@ -10,6 +10,7 @@ const { generateToken, hashToken, getExpiryDate, PASSWORD_SETUP_TTL_HOURS } = re
 const { sendPasswordSetupEmail } = require('../utils/mailer');
 const { isAllowedDomain } = require('../utils/emailDomain');
 const { notifyRequest } = require('../lib/requestMail');
+const { markTreated } = require('../lib/requestActions');
 const { removeFile } = require('../utils/uploads');
 
 const router = express.Router();
@@ -458,6 +459,9 @@ router.get('/requests', async (req, res) => {
     const result = await pool.query(
       `SELECT r.id, r.reference, r.category_key, r.form_key, r.title, r.status, r.created_at,
               r.notification_status, r.notification_recipients, r.notification_error,
+              r.taken_at, r.taken_by, r.treated_at, r.treated_by,
+              (SELECT COALESCE(array_agg(e.part ORDER BY e.created_at), '{}') FROM request_events e
+                WHERE e.request_id = r.id AND e.action = 'part_done') AS parts_done,
               u.first_name, u.last_name, u.email as user_email
        FROM requests r
        JOIN users u ON r.user_id = u.id
@@ -502,6 +506,12 @@ router.patch(
     if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
 
     try {
+      // Passage de « en cours » à « traitée » : même chemin que le bouton de
+      // l'e-mail (date, auteur, e-mail au demandeur).
+      if (req.body.status === 'traitee') {
+        const actor = `Administration (${req.session.userEmail || 'SG+'})`;
+        await markTreated(Number(req.params.id) || 0, actor);
+      }
       const result = await pool.query(
         `UPDATE requests
          SET status = $1, rejected_reason = CASE WHEN $1 = 'rejetee' THEN $2 ELSE NULL END, updated_at = NOW()

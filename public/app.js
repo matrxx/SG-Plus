@@ -20,6 +20,8 @@ let submittingForm = false;  // envoi en cours (anti double-clic)
 const statusLabels = {
   brouillon: { label: 'Brouillon', cls: 'status-brouillon' },
   en_cours: { label: 'En cours', cls: 'status-encours' },
+  pris_en_charge: { label: 'Prise en charge', cls: 'status-encours' }, // en cours + pris en charge par le service
+  partielle: { label: 'Partiellement traitée', cls: 'status-encours' }, // en cours + une partie faite (ex. informatique)
   en_attente_validation: { label: 'En attente de validation', cls: 'status-encours' },
   validee_responsable: { label: 'Validée par le responsable', cls: 'status-traitee' },
   transmise_budget: { label: 'Transmise au service budget', cls: 'status-traitee' },
@@ -479,6 +481,10 @@ async function renderAdminRequests() {
         <div>
           <div class="admin-request-title">${escapeHtml(request.title)}</div>
           <div class="admin-request-meta">${escapeHtml(request.reference || '-')} · ${escapeHtml(request.user_email || '-')} · ${request.created_at ? new Date(request.created_at).toLocaleDateString('fr-FR') : '-'}</div>
+          ${request.taken_at || request.treated_at ? `<div class="admin-request-meta">${request.treated_at
+            ? `Traitée le ${new Date(request.treated_at).toLocaleDateString('fr-FR')} · ${escapeHtml(request.treated_by || '')}`
+            : `Prise en charge le ${new Date(request.taken_at).toLocaleDateString('fr-FR')} · ${escapeHtml(request.taken_by || '')}`}</div>` : ''}
+          ${!request.treated_at && request.parts_done && request.parts_done.length ? `<div class="admin-request-meta">✓ ${escapeHtml(partsDoneText(request.parts_done))}</div>` : ''}
           ${mailIssue ? `<div class="admin-user-meta"><span class="admin-badge mail-warn">${escapeHtml(mailLabels[request.notification_status] || request.notification_status)}</span></div>` : ''}
         </div>
         <div class="admin-request-controls">
@@ -1046,6 +1052,8 @@ async function renderSuiviLists() {
           category: r.category_key,
           date: new Date(r.created_at).toLocaleDateString('fr-FR'),
           status: r.status,
+          taken: !!r.taken_at,
+          partsDone: Array.isArray(r.parts_done) ? r.parts_done : [],
         }));
       } else {
         submittedRequests = [];
@@ -1076,14 +1084,30 @@ function categoryTitle(key) {
   return (categoryForms[key] && categoryForms[key].title) || key || '';
 }
 
+// Parties d'une demande découpée (voir SPLITS côté serveur)
+const PART_DONE_LABELS = { informatique: 'Partie informatique faite' };
+function partsDoneText(parts) {
+  return [...new Set(parts || [])].map((p) => PART_DONE_LABELS[p] || 'Partie faite').join(' · ');
+}
+
+// Statut affiché : « Prise en charge » quand le service a cliqué sur le bouton
+// de l'e-mail, « Partiellement traitée » quand seule une partie est faite.
+function displayStatus(status, taken, partsDone) {
+  if (status === 'en_cours' && taken) return statusLabels.pris_en_charge;
+  if (status === 'en_cours' && partsDone && partsDone.length) return statusLabels.partielle;
+  return statusLabels[status] || { label: status || 'Inconnu', cls: 'status-brouillon' };
+}
+
 function renderSuiviCard(r) {
-  const st = statusLabels[r.status] || { label: r.status || 'Inconnu', cls: 'status-brouillon' };
+  const st = displayStatus(r.status, r.taken, r.partsDone);
+  const parts = r.status === 'en_cours' ? partsDoneText(r.partsDone) : '';
   const id = Number(r.id);
   return `<div class="suivi-card">
     <div class="suivi-card-icon">${icon('fileText')}</div>
     <div class="suivi-card-main">
       <div class="suivi-card-title">${escapeHtml(r.title)}</div>
       <div class="suivi-card-meta">${escapeHtml(categoryTitle(r.category))} · Réf. ${escapeHtml(r.ref)} · ${escapeHtml(r.date)}</div>
+      ${parts ? `<div class="suivi-card-meta suivi-card-parts">✓ ${escapeHtml(parts)}</div>` : ''}
     </div>
     <div class="suivi-card-right">
       <span class="suivi-status ${st.cls}">${escapeHtml(st.label)}</span>
@@ -1157,13 +1181,14 @@ async function showRequestDetail(id) {
     if (!response.ok) throw new Error(data.error || 'Demande introuvable.');
 
     const r = data.request;
-    const st = statusLabels[r.status] || { label: r.status };
+    const st = displayStatus(r.status, !!r.taken_at, (r.events || []).filter((e) => e.action === 'part_done').map((e) => e.part));
     const form = categoryForms[r.category_key] && categoryForms[r.category_key].forms[r.form_key];
     title.textContent = r.title;
     meta.textContent = `${categoryTitle(r.category_key)} · Réf. ${r.reference} · ${new Date(r.created_at).toLocaleDateString('fr-FR')} · ${st.label}`;
     body.innerHTML = form
       ? renderRequestSections(form, r.data)
       : '<p class="wz-hint">Le contenu de cette demande ne peut pas être affiché (formulaire retiré).</p>';
+    body.insertAdjacentHTML('afterbegin', renderRequestTimeline(r));
     if (r.status === 'rejetee' && r.rejected_reason) {
       body.insertAdjacentHTML('afterbegin', `<div class="wz-error">Motif du rejet : ${escapeHtml(r.rejected_reason)}</div>`);
     }
@@ -1171,6 +1196,22 @@ async function showRequestDetail(id) {
     title.textContent = 'Détail indisponible';
     body.innerHTML = `<div class="wz-error">${escapeHtml(describeApiError(err, err.message))}</div>`;
   }
+}
+
+// Suivi du traitement : envoi, prise en charge, parties faites, traitée
+function renderRequestTimeline(r) {
+  const when = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+  const partLabels = { informatique: 'Partie informatique faite' };
+  const labels = { taken: 'Prise en charge', treated: 'Traitée' };
+  const rows = [{ label: 'Envoyée', value: when(r.created_at) }];
+  (r.events || []).forEach((e) => {
+    const label = e.action === 'part_done' ? (partLabels[e.part] || 'Partie faite') : labels[e.action];
+    if (label) rows.push({ label, value: when(e.created_at) + (e.actor ? ' · ' + e.actor : '') });
+  });
+  return `<div class="wz-summary-section">
+      <div class="wz-summary-title">Suivi</div>
+      ${rows.map((row) => `<div class="wz-summary-row"><span class="wz-summary-key">${escapeHtml(row.label)}</span><span class="wz-summary-val">${escapeHtml(row.value)}</span></div>`).join('')}
+    </div>`;
 }
 
 function closeRequestDetail() {

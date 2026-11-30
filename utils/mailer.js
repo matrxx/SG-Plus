@@ -75,15 +75,20 @@ function formatDuration(hours) {
   return hours === 1 ? '1 heure' : `${hours} heures`;
 }
 
-function buttonHtml(link, label) {
-  const safeLink = escapeHtml(link);
-  return `
-    <p style="text-align: center; margin: 20px 0;">
-      <a href="${safeLink}" style="background: #3498db; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px;">
-        ${escapeHtml(label)}
-      </a>
-    </p>
-    <p style="font-size: 12px; color: #666;">Si le bouton ne fonctionne pas, copiez ce lien : ${safeLink}</p>`;
+// E-mail de compte (lien à usage unique) dans la mise en page SG+
+function accountEmail({ eyebrow, title, intro, link, label, note }) {
+  const { layout, paragraph, panel, button, esc } = require('./mailLayout');
+  return layout({
+    preheader: intro.replace(/<[^>]+>/g, ''),
+    eyebrow,
+    title,
+    blocks: [
+      paragraph(intro),
+      ...(link ? [panel(button(link, label) +
+        `<div style="font-size:12px;color:#6B655D;margin:6px 0 0;word-break:break-all;">Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br>${esc(link)}</div>`)] : []),
+    ],
+    footer: note || 'Cet e-mail est envoyé automatiquement, merci de ne pas y répondre.',
+  });
 }
 
 // Envoi générique : renvoie true/false, ne lève jamais d'exception pour ne
@@ -105,7 +110,7 @@ async function sendMail({ to, subject, html, text, devLink }) {
       replyTo: process.env.SMTP_REPLY_TO || undefined,
       to,
       subject,
-      html: `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">${html}</div>`,
+      html: /^<!DOCTYPE/i.test(html) ? html : `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">${html}</div>`,
       text,
     });
     return true;
@@ -133,7 +138,7 @@ async function sendEmail({ to, subject, html, text, replyTo, attachments, header
       replyTo: replyTo || process.env.SMTP_REPLY_TO || undefined,
       to: recipients,
       subject,
-      html: `<div style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto;">${html}</div>`,
+      html: /^<!DOCTYPE/i.test(html) ? html : `<div style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto;">${html}</div>`,
       text,
       attachments,
       headers,
@@ -151,12 +156,14 @@ async function sendVerificationEmail(email, firstName, verificationLink) {
     to: email,
     subject: 'Vérifiez votre adresse e-mail - SG+',
     devLink: verificationLink,
-    html: `
-      <h2>Vérifiez votre adresse e-mail</h2>
-      <p>Bonjour ${escapeHtml(firstName)},</p>
-      <p>Pour finaliser votre inscription, cliquez sur le lien ci-dessous :</p>
-      ${buttonHtml(verificationLink, 'Vérifier mon e-mail')}
-      <p>Ce lien expirera dans ${duration}.</p>`,
+    html: accountEmail({
+      eyebrow: 'Votre compte',
+      title: 'Vérifiez votre adresse e-mail',
+      intro: `Bonjour ${escapeHtml(firstName)},<br><br>Pour finaliser votre inscription sur SG+, confirmez votre adresse e-mail.`,
+      link: verificationLink,
+      label: 'Vérifier mon e-mail',
+      note: `Ce lien est valable ${duration}. Si vous n'avez pas créé de compte sur SG+, ignorez ce message.`,
+    }),
     text: `Bonjour ${firstName},\n\nPour finaliser votre inscription, visitez : ${verificationLink}\n\nCe lien expirera dans ${duration}.`,
   });
 }
@@ -167,11 +174,14 @@ async function sendPasswordResetEmail(email, resetLink) {
     to: email,
     subject: 'Réinitialisation de votre mot de passe - SG+',
     devLink: resetLink,
-    html: `
-      <h2>Réinitialisation du mot de passe</h2>
-      <p>Une demande de réinitialisation a été faite pour votre compte.</p>
-      ${buttonHtml(resetLink, 'Choisir un nouveau mot de passe')}
-      <p>Ce lien expirera dans ${duration}. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.</p>`,
+    html: accountEmail({
+      eyebrow: 'Votre compte',
+      title: 'Choisissez un nouveau mot de passe',
+      intro: 'Une réinitialisation du mot de passe a été demandée pour votre compte SG+.',
+      link: resetLink,
+      label: 'Choisir un nouveau mot de passe',
+      note: `Ce lien est valable ${duration}. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : votre mot de passe reste inchangé.`,
+    }),
     text: `Pour choisir un nouveau mot de passe, visitez : ${resetLink}\n\nCe lien expirera dans ${duration}. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.`,
   });
 }
@@ -182,11 +192,14 @@ async function sendPasswordSetupEmail(email, setupLink) {
     to: email,
     subject: 'Activation de votre compte valideur - SG+',
     devLink: setupLink,
-    html: `
-      <h2>Activation de votre compte</h2>
-      <p>Un compte valideur a été créé pour vous sur le portail SG+.</p>
-      ${buttonHtml(setupLink, 'Définir mon mot de passe')}
-      <p>Ce lien expirera dans ${duration}.</p>`,
+    html: accountEmail({
+      eyebrow: 'Votre compte',
+      title: 'Activez votre compte',
+      intro: 'Un compte valideur a été créé pour vous sur SG+, le portail des services généraux. Il ne reste qu’à définir votre mot de passe.',
+      link: setupLink,
+      label: 'Définir mon mot de passe',
+      note: `Ce lien est valable ${duration}.`,
+    }),
     text: `Un compte valideur a été créé pour vous. Définissez votre mot de passe : ${setupLink}\n\nCe lien expirera dans ${duration}.`,
   });
 }
@@ -195,7 +208,11 @@ async function sendTestEmail(to) {
   return sendMail({
     to,
     subject: 'Test d’envoi - SG+',
-    html: '<h2>Test d’envoi</h2><p>Si vous lisez ce message, la configuration SMTP de SG+ fonctionne.</p>',
+    html: accountEmail({
+      eyebrow: 'Messagerie',
+      title: 'Test d’envoi réussi',
+      intro: 'Si vous lisez ce message, la configuration d’envoi des e-mails de SG+ fonctionne.',
+    }),
     text: 'Si vous lisez ce message, la configuration SMTP de SG+ fonctionne.',
   });
 }
